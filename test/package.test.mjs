@@ -7,12 +7,55 @@ const read = p => readFile(new URL(p, import.meta.url), 'utf8')
 test('standalone 0.5 bundle contract', async () => {
   const pkg = JSON.parse(await read('../package.json'))
   assert.equal(pkg.name, 'dsh-theme-cutout-clash')
-  assert.equal(pkg.version, '0.5.11')
+  assert.equal(pkg.version, '0.5.12')
+  assert.equal(pkg.engines.dsh, '>=0.1.2-rc.1 <0.4.0-0')
+  assert.equal(pkg.peerDependencies.react, '^18.2.0 || ^19.0.0')
   assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
   assert.equal(pkg.dsh.client.platform, 'web')
   assert.equal(pkg.dsh.client.immediately, true)
   assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-theme'))
   assert.equal(pkg.exports['./client'], './lib/client.js')
+})
+
+test('only explicit Appearance choices cancel custom theme recovery across locales', async () => {
+  const key = 'dsh.theme.preference.v1', skin = 'cutout-clash-night'
+  const storage = new Map(), listeners = [], changes = []
+  let plugin, click, labels, preference = skin
+  const document = {
+    addEventListener: (event, fn) => { if (event === 'click') click = fn },
+    getElementById: () => null, head: { append() {} },
+    createElement: () => ({ dataset: {}, setAttribute() {}, remove() {} }),
+    body: { append() {}, setAttribute() {}, removeAttribute() {} },
+  }
+  const window = { __ModuleLoader__: { load: m => { plugin = m.factory(() => ({ defineStore() {} })) } }, setTimeout() {}, clearTimeout() {} }
+  const localStorage = { getItem: k => storage.get(k), removeItem: k => storage.delete(k) }
+  vm.runInNewContext(await read('../lib/client.js'), { document, window, localStorage })
+  const adopt = id => { preference = id; for (const fn of listeners) fn({ preference }) }
+  plugin.apply({
+    effect: f => f(), slots: { inject() {} }, on: (_, f) => listeners.push(f),
+    locale: { register() {}, bind: ns => k => ns === 'settings.theme' ? labels[['appearance.light','appearance.dark','appearance.system'].indexOf(k)] : k },
+    theme: { register() {}, getTheme: () => ({ preference }), setTheme(id) { changes.push(id); adopt(id) } },
+  })
+  const choose = (texts, index, marker) => {
+    const row = {}
+    row.children = texts.map(textContent => ({ tagName: 'BUTTON', type: 'button', textContent, parentElement: row,
+      hasAttribute: name => name === 'aria-pressed' || name === marker }))
+    click({ target: { closest: () => row.children[index] } }) // icon click
+  }
+  labels = ['Light', 'Dark', 'System']
+  storage.set(key, JSON.stringify({ version: 1, theme: skin }))
+  choose(['Dark'], 0)
+  choose(['Light', 'Dark', 'Other'], 1)
+  for (const marker of ['data-cutout-choice', 'data-acid-choice']) choose(labels, 1, marker)
+  adopt('system'); await Promise.resolve()
+  assert.deepEqual(changes, [skin], 'unrelated clicks and Settings saves preserve the skin')
+  for (labels of [['Light','Dark','System'], ['ライト','ダーク','システム'], ['浅色','深色','跟随系统'], ['Clair','Sombre','Système'], ['Light','Dark','Follow system']]) {
+    for (const i of [2, 1, 0]) {
+      adopt(skin); storage.set(key, JSON.stringify({ version: 1, theme: skin }))
+      choose(labels, i); const id = ['light','dark','system'][i]; adopt(id); await Promise.resolve()
+      assert.equal(preference, id, labels[i]); assert.equal(storage.has(key), false)
+    }
+  }
 })
 
 test('registers three themes and both additive slots', async () => {

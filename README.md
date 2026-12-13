@@ -1,5 +1,7 @@
 # dsh-theme-cutout-clash
 
+**0.5.12 · DSH 0.3.0-rc.1** — Selecting System, Light or Dark now releases the custom theme across UI languages. 切换至内置外观后，自定义主题不再抢回设置。
+
 ## English
 
 Cutout Clash is a selectable neo-brutalist/pop-art theme bundle for DeepSeek Harness Web. It keeps conversation content calm while adding expressive shell, Composer, Goal, and transition surfaces. The Client Store compatibility path targets DSH 0.1.2+, with a legacy runtime fallback for older RC hosts.
